@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, height=device-height">
+  <title>מתכנן טיולים — גרסה ידידותית לנייד</title>
+  <style>
+    :root{
+      /* Light by default; you can flip to dark via toggle */
+      --bg:#f7f8fa;
+      --panel:#ffffff;
+      --text:#0f172a;
+      --muted:#596579;
+      --accent:#6d5efc;
+      --border:#d5dbe6;
+      --chip:#eef2ff;
+      --chip-text:#1d2452;
+      --btn:#eef2ff;
+      --btn-text:#1d2452;
+      --danger:#ffebee;
+      --danger-text:#6f1616;
+      --ok:#e8fbf3;
+      --ok-text:#0c3b2b;
+      --warn:#fff6e5;
+      --warn-text:#6a4a00;
+      --radius:16px;
+      --shadow:0 8px 22px rgba(0,0,0,.08);
+    }
+
+    /* מונע "צמצום" בעת פתיחת המקלדת: גובה קבוע וגלילה פנימית בלבד */
+    html, body { height: 100vh; overflow: hidden; }
+    @supports (-webkit-touch-callout: none) {
+      /* iOS Safari fallback */
+      html, body { height: -webkit-fill-available; }
+    }
+    .app{ height: 100vh; overflow-y: auto; overscroll-behavior: none; display:flex; flex-direction:column; gap:10px; padding-bottom:76px; background:var(--bg); color:var(--text); font-family:Inter,system-ui,-apple-system,Roboto,Arial }
+
+    header{position:sticky; top:0; background:var(--panel); border-bottom:1px solid var(--border); z-index:5}
+    .bar{display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px}
+    h1{margin:0; font-size:18px}
+    .btn{background:var(--btn); color:var(--btn-text); border:1px solid var(--border); padding:10px 14px; border-radius:12px; font-weight:600; cursor:pointer}
+    .btn.small{padding:8px 12px; font-size:14px}
+    .btn.ok{background:var(--ok); color:var(--ok-text)}
+    .btn.warn{background:var(--warn); color:var(--warn-text)}
+    .btn.danger{background:var(--danger); color:var(--danger-text)}
+    .screen{padding:12px}
+    .card{background:var(--panel); border:1px solid var(--border); border-radius:var(--radius); box-shadow:var(--shadow); padding:12px; margin-bottom:10px}
+    .grid{display:grid; grid-template-columns:1fr; gap:10px}
+    label{font-size:12px; color:var(--muted); display:block; margin-bottom:4px}
+    .input,.textarea{width:100%; background:#fff; color:#111; border:1px solid var(--border); border-radius:12px; padding:12px}
+    .muted{color:var(--muted); font-size:12px}
+    .chips{display:flex; gap:6px; flex-wrap:wrap}
+    .chip{background:var(--chip); color:var(--chip-text); border:1px solid var(--border); padding:6px 10px; border-radius:999px; font-size:12px}
+    .day{border:1px dashed var(--border); border-radius:14px; padding:10px}
+    .row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+    .attraction{display:grid; grid-template-columns:100px 1fr; gap:10px; border:1px solid var(--border); border-radius:12px; padding:10px; background:var(--panel)}
+    .attraction img{width:100px; height:80px; object-fit:cover; border-radius:8px; border:1px solid var(--border)}
+    .empty{border:1px dashed var(--border); border-radius:12px; padding:14px; text-align:center; color:var(--muted)}
+    nav.tabs{position:fixed; bottom:0; left:0; right:0; background:var(--panel); border-top:1px solid var(--border); display:grid; grid-template-columns: repeat(5,1fr); gap:6px; padding:8px; z-index:50; pointer-events:auto}
+    nav.tabs button{border-radius:12px}
+    .hidden{display:none}
+
+    /* Inline preview modal */
+    .viewer{position:fixed; inset:0; background:rgba(0,0,0,.65); display:none; align-items:center; justify-content:center; z-index:70}
+    .viewer img{max-width:90vw; max-height:80vh; border-radius:12px; border:2px solid #fff}
+
+    @media (min-width:900px){ .app{max-width:900px; margin:0 auto; padding-bottom:82px} }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <header>
+      <div class="bar">
+        <h1>🧭 מתכנן טיולים</h1>
+        <div class="row">
+          <select id="theme" class="btn small">
+            <option value="light">בהיר</option>
+            <option value="dark">כהה</option>
+          </select>
+          <button id="newTrip" data-action="go-create" class="btn small" type="button">טיול חדש</button>
+        </div>
+      </div>
+      <div class="bar" style="padding-top:0">
+        <select id="tripSelect" class="input" style="padding:10px"></select>
+      </div>
+    </header>
+
+    <!-- Screens -->
+    <main class="screen">
+      <section id="screen-create" class="card">
+        <div class="grid">
+          <div><label>שם הטיול</label><input class="input" id="cTitle" placeholder="איסלנד חורף"/></div>
+          <div><label>מדינה</label><input class="input" id="cCountry" placeholder="איסלנד"/></div>
+          <div><label>מתאריך</label><input class="input" id="cStart" type="date"/></div>
+          <div><label>עד תאריך</label><input class="input" id="cEnd" type="date"/></div>
+        </div>
+        <div class="row" style="justify-content:flex-end; margin-top:8px">
+          <button class="btn ok" id="createBtn" data-action="create-trip" type="button">צור טיול</button>
+        </div>
+      </section>
+
+      <section id="screen-details" class="card hidden">
+        <div class="grid">
+          <div><label>שם הטיול</label><input class="input" id="dTitle"/></div>
+          <div><label>מדינה</label><input class="input" id="dCountry"/></div>
+          <div><label>מתאריך</label><input class="input" id="dStart" type="date"/></div>
+          <div><label>עד תאריך</label><input class="input" id="dEnd" type="date"/></div>
+        </div>
+        <div class="row" style="justify-content:space-between; margin-top:8px">
+          <button class="btn danger" id="deleteTrip" data-action="delete-trip" type="button">מחק טיול</button>
+          <button class="btn ok" id="saveDetails" data-action="save-details" type="button">שמור</button>
+        </div>
+      </section>
+
+      <section id="screen-plan" class="card hidden">
+        <div id="days"></div>
+      </section>
+
+      <section id="screen-lists" class="card hidden">
+        <div class="row" style="justify-content:space-between; align-items:center; margin-bottom:6px">
+          <strong>נושאים כלליים</strong>
+          <div class="row">
+            <input class="input" id="newTopicTitle" placeholder="שם נושא (למשל: מסמכים)">
+            <button class="btn small" id="addTopicBtn" data-action="add-topic" type="button">הוסף נושא</button>
+          </div>
+        </div>
+        <div id="topicsContainer"></div>
+        <p class="muted">טיפ: לחיצה על פריט מסירה אותו. אפשר להוסיף כמה נושאים שתרצה.</p>
+      </section>
+
+      <section id="screen-share" class="card hidden">
+        <div class="row" style="flex-wrap:wrap; gap:10px">
+          <button class="btn" id="tripPdf" data-action="trip-pdf" type="button">PDF לכל הטיול</button>
+          <button class="btn" id="tripWa" data-action="trip-wa" type="button">ווטסאפ לכל הטיול</button>
+          <button class="btn ok" id="exportJson" data-action="export-json" type="button">ייצא JSON</button>
+          <label for="importJson" class="btn warn">ייבוא JSON</label>
+          <input id="importJson" type="file" accept="application/json" class="hidden">
+        </div>
+        <p class="muted">שמירה אוטומטית ב‑localStorage.</p>
+      </section>
+    </main>
+
+    <!-- Bottom Tabs -->
+    <nav class="tabs">
+      <button class="btn" type="button" data-tab="screen-create" onclick="goTab('screen-create')">יצירה</button>
+      <button class="btn" type="button" data-tab="screen-details" onclick="goTab('screen-details')">פרטי טיול</button>
+      <button class="btn" type="button" data-tab="screen-plan" onclick="goTab('screen-plan')">תוכנית</button>
+      <button class="btn" type="button" data-tab="screen-lists" onclick="goTab('screen-lists')">נושאים</button>
+      <button class="btn" type="button" data-tab="screen-share" onclick="goTab('screen-share')">שיתוף</button>
+    </nav>
+    <div class="viewer" id="imgViewer" onclick="this.style.display='none'"><img id="imgViewerImg" src=""></div>
+  </div>
+
+<script>
+// ---------- State ----------
+const STORAGE_KEY = 'trip-planner-mobile-v1';
+const uid = () => Math.random().toString(36).slice(2)+Date.now().toString(36);
+function loadTrips(){ try{ const raw=localStorage.getItem(STORAGE_KEY); return raw?JSON.parse(raw):[] }catch(e){return []} }
+function saveTrips(trips){ localStorage.setItem(STORAGE_KEY, JSON.stringify(trips)); }
+function rangeDays(s,e){ if(!s||!e) return []; const start=new Date(s), end=new Date(e); if(end<start) return []; const out=[], d=new Date(start); while(d<=end){ out.push({date:d.toISOString().slice(0,10), items:[]}); d.setDate(d.getDate()+1); } return out; }
+let trips = loadTrips();
+let currentId = trips[0]?.id || null;
+
+// ---------- Elements ----------
+const app = document.getElementById('app');
+const themeSel = document.getElementById('theme');
+const tripSelect = document.getElementById('tripSelect');
+const newBtn = document.getElementById('newTrip');
+// Create screen
+const cTitle = document.getElementById('cTitle');
+const cCountry = document.getElementById('cCountry');
+const cStart = document.getElementById('cStart');
+const cEnd = document.getElementById('cEnd');
+const createBtn = document.getElementById('createBtn');
+// Details
+const dTitle = document.getElementById('dTitle');
+const dCountry = document.getElementById('dCountry');
+const dStart = document.getElementById('dStart');
+const dEnd = document.getElementById('dEnd');
+const saveDetails = document.getElementById('saveDetails');
+const deleteTrip = document.getElementById('deleteTrip');
+// Plan
+const daysEl = document.getElementById('days');
+// Lists
+const topicsContainer = document.getElementById('topicsContainer');
+const newTopicTitle = document.getElementById('newTopicTitle');
+const addTopicBtn = document.getElementById('addTopicBtn');
+// Share
+const exportJson = document.getElementById('exportJson');
+const importJson = document.getElementById('importJson');
+const tripWa = document.getElementById('tripWa');
+const tripPdf = document.getElementById('tripPdf');
+const screens = Array.from(document.querySelectorAll('main section'));
+const tabs = Array.from(document.querySelectorAll('nav.tabs [data-tab]'));
+
+// Image viewer
+const viewer = document.getElementById('imgViewer');
+const viewerImg = document.getElementById('imgViewerImg');
+function openViewer(src){ viewerImg.src = src; viewer.style.display='flex'; }
+
+// ---------- Theme ----------
+const savedTheme = localStorage.getItem('trip-theme') || 'light';
+if(savedTheme==='dark') app.classList.add('dark');
+themeSel.value = savedTheme;
+themeSel.onchange = e => {
+  const v = e.target.value;
+  app.classList.toggle('dark', v==='dark');
+  localStorage.setItem('trip-theme', v);
+}
+
+// ---------- Rendering ----------
+function refreshTripSelect(){
+  tripSelect.innerHTML = '';
+  const opt0 = document.createElement('option');
+  opt0.value = ''; opt0.textContent = trips.length? 'בחר טיול':'אין טיולים — צור חדש';
+  tripSelect.appendChild(opt0);
+  trips.forEach(t => {
+    const opt = document.createElement('option');
+    opt.value = t.id;
+    opt.textContent = (t.title||'ללא שם') + (t.country? ' · ' + t.country : '');
+    if(t.id===currentId) opt.selected = true;
+    tripSelect.appendChild(opt);
+  });
+}
+function show(tabId){
+  screens.forEach(s => s.classList.toggle('hidden', s.id!==tabId));
+  tabs.forEach(b => b.classList.toggle('ok', b.dataset.tab===tabId));
+}
+function renderDetails(){
+  const t = trips.find(x=>x.id===currentId);
+  if(!t){ dTitle.value=''; dCountry.value=''; dStart.value=''; dEnd.value=''; return; }
+  dTitle.value = t.title || '';
+  dCountry.value = t.country || '';
+  dStart.value = t.startDate || '';
+  dEnd.value = t.endDate || '';
+}
+
+function renderLists(){
+  const t = trips.find(x=>x.id===currentId);
+  topicsContainer.innerHTML = '';
+  if(!t){ return; }
+  // migrate old schema if exists
+  if(!Array.isArray(t.topics)){
+    t.topics = [
+      {title:'חברות ומלונות', items: Array.isArray(t.vendors)?t.vendors:[]},
+      {title:'ציוד', items: Array.isArray(t.gear)?t.gear:[]},
+      {title:'תקציב משוער', items: Array.isArray(t.budget)?t.budget:[]},
+      {title:'בלת״מים', items: Array.isArray(t.cont)?t.cont:[]}
+    ];
+    delete t.vendors; delete t.gear; delete t.budget; delete t.cont; delete t._seededDefaults;
+    saveTrips(trips);
+  }
+  t.topics.forEach((topic, idx)=>{
+    const card = document.createElement('div'); card.className='card';
+    const header = document.createElement('div'); header.className='row'; header.style.justifyContent='space-between';
+    const title = document.createElement('strong'); title.textContent = topic.title;
+    const actions = document.createElement('div'); actions.className='row';
+    const del = document.createElement('button'); del.className='btn small danger'; del.textContent='מחק נושא';
+    del.onclick = ()=>{ t.topics.splice(idx,1); saveTrips(trips); renderLists(); };
+    actions.appendChild(del);
+    header.appendChild(title);
+    // topic image upload (גלריה בלבד - ללא מצלמה)
+    const upWrap = document.createElement('div'); upWrap.className='row';
+    const upBtn = document.createElement('button'); upBtn.className='btn small'; upBtn.type='button'; upBtn.textContent='תמונה לנושא';
+    const upInp = document.createElement('input'); upInp.type='file'; upInp.accept='image/*'; upInp.style.display='none';
+    upWrap.appendChild(upBtn); upWrap.appendChild(upInp);
+    actions.appendChild(upWrap);
+    header.appendChild(actions);
+    card.appendChild(header);
+
+    const thumb = document.createElement('div');
+    if(topic.imageData){ thumb.innerHTML = `<img src="${topic.imageData}" style="max-width:180px; max-height:120px; border:1px solid var(--border); border-radius:8px; margin-top:6px">`; }
+    card.appendChild(thumb);
+
+    upBtn.onclick = () => upInp.click();
+    upInp.addEventListener('change', ()=>{
+      const f = upInp.files?.[0]; if(!f) return;
+      const reader = new FileReader();
+      reader.onload = ()=>{ topic.imageData = String(reader.result); saveTrips(trips); renderLists(); };
+      reader.readAsDataURL(f);
+    });
+
+    const addRow = document.createElement('div'); addRow.className='row'; addRow.style.marginTop='6px';
+    const input = document.createElement('input'); input.className='input'; input.placeholder='הוסף פריט...'; input.setAttribute('data-topic-input', idx);
+    const addBtn = document.createElement('button'); addBtn.className='btn small'; addBtn.textContent='הוסף';
+    addBtn.onclick = ()=>{ const v=(input.value||'').trim(); if(!v) return; topic.items.push(v); input.value=''; saveTrips(trips); renderLists(); };
+    input.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); addBtn.click(); } });
+    addRow.appendChild(input); addRow.appendChild(addBtn);
+    card.appendChild(addRow);
+
+    const chips = document.createElement('div'); chips.className='chips'; chips.style.marginTop='6px';
+    if(!topic.items.length){ const empty=document.createElement('div'); empty.className='muted'; empty.textContent='אין פריטים עדיין.'; card.appendChild(empty); }
+    topic.items.forEach((txt,i)=>{ const s=document.createElement('span'); s.className='chip'; s.textContent=txt; s.title='לחץ להסרה'; s.onclick=()=>{ topic.items.splice(i,1); saveTrips(trips); renderLists(); }; chips.appendChild(s); });
+    card.appendChild(chips);
+
+    topicsContainer.appendChild(card);
+  });
+
+  addTopicBtn.onclick = ()=>{
+    const name = (newTopicTitle.value||'').trim();
+    if(!name) return;
+    t.topics.push({title:name, items:[]});
+    newTopicTitle.value='';
+    saveTrips(trips); renderLists();
+  };
+}
+function renderPlan(){
+  const t = trips.find(x=>x.id===currentId);
+  daysEl.innerHTML = '';
+  if(!t){ daysEl.innerHTML='<div class="empty">אין טיול נבחר</div>'; return; }
+  if(!t.days || !t.days.length){ daysEl.innerHTML='<div class="empty">אין ימים — שמור תאריכים במסך פרטי טיול</div>'; return; }
+  t.days.forEach(day=>{
+    const box = document.createElement('div'); box.className='day'; 
+    const header = document.createElement('div'); header.className='row';
+    const h = document.createElement('strong'); h.textContent = new Date(day.date+'T00:00:00').toLocaleDateString('he-IL', {weekday:'short', day:'2-digit', month:'2-digit'});
+    const add = document.createElement('button'); add.className='btn small'; add.textContent='הוסף אטרקציה';
+    header.appendChild(h); header.appendChild(add);
+    box.appendChild(header);
+
+    const list = document.createElement('div');
+    if(!day.items.length){ const em = document.createElement('div'); em.className='muted'; em.textContent='אין אטרקציות'; list.appendChild(em); }
+    day.items.forEach(item=> list.appendChild(renderAttraction(day, item)));
+    box.appendChild(list);
+
+    add.onclick = ()=> openAttractionForm(day, list);
+    daysEl.appendChild(box);
+  });
+}
+function renderAll(){ refreshTripSelect(); renderDetails(); renderPlan(); renderLists(); }
+
+// ---------- Attractions ----------
+function renderAttraction(day, it){
+  const wrap = document.createElement('div'); wrap.className='attraction';
+  const left = document.createElement('div');
+  if((it.imageList && it.imageList.length) || it.imageData || it.imageUrl){
+    const main = document.createElement('img'); main.src=(it.imageList && it.imageList[0]) || it.imageData || it.imageUrl; main.alt=it.name; left.appendChild(main);
+    const strip = document.createElement('div'); strip.className='chips'; strip.style.marginTop='6px';
+    const list = it.imageList && it.imageList.length ? it.imageList.slice() : (it.imageData?[it.imageData]:(it.imageUrl?[it.imageUrl]:[]));
+    list.forEach((src, idx)=>{
+      const thumb = document.createElement('span'); thumb.className='chip'; thumb.style.display='inline-flex'; thumb.style.alignItems='center'; thumb.style.gap='6px';
+      thumb.innerHTML = `<img src="${src}" style="width:36px;height:36px;object-fit:cover;border-radius:6px;border:1px solid var(--border)"> ${idx+1}`;
+      if(it.imageList && it.imageList.length){
+        const del = document.createElement('button'); del.type='button'; del.textContent='×'; del.title='מחיקת תמונה';
+        del.onclick = ()=>{ it.imageList.splice(idx,1); if(idx===0){ it.imageData = it.imageList[0] || undefined; } saveTrips(trips); renderPlan(); };
+        thumb.appendChild(del);
+        thumb.addEventListener('click', (ev)=>{ if(ev.target===del) return; main.src = src; });
+      }
+      strip.appendChild(thumb);
+    });
+    left.appendChild(strip);
+  } else {
+    const ph=document.createElement('div'); ph.style.width='100px'; ph.style.height='80px'; ph.style.border='1px dashed var(--border)'; ph.style.borderRadius='8px'; ph.style.display='grid'; ph.style.placeItems='center'; ph.textContent='ללא תמונה'; left.appendChild(ph);
+  }
+  const right = document.createElement('div');
+  const title = document.createElement('div'); title.innerHTML='<strong>'+it.name+'</strong>';
+  const chips = document.createElement('div'); chips.className='chips';
+  const addChip=(k,v)=>{ if(v){ const c=document.createElement('span'); c.className='chip'; c.textContent=k+': '+v; chips.appendChild(c);} };
+  addChip('מיקום', it.location);
+  addChip('שעות', it.time);
+  addChip('מחיר', it.price);
+  addChip('שעות פעילות', it.openingHours);
+  if(it.gearList?.length) addChip('ציוד', it.gearList.join(', '));
+  right.appendChild(title); right.appendChild(chips);
+  if(it.notesList?.length){ const ul=document.createElement('ul'); ul.style.margin='6px 0 0'; ul.style.paddingInlineStart='18px'; it.notesList.forEach(n=>{ const li=document.createElement('li'); li.textContent=n; ul.appendChild(li);}); right.appendChild(ul);}
+  const actions=document.createElement('div'); actions.className='row'; const del=document.createElement('button'); del.className='btn small danger'; del.textContent='מחיקה'; del.onclick=()=>{ const i=day.items.findIndex(x=>x.id===it.id); if(i>=0){ day.items.splice(i,1); saveTrips(trips); renderPlan(); } }; actions.appendChild(del); right.appendChild(actions);
+  wrap.appendChild(left); wrap.appendChild(right); return wrap;
+}
+
+function openAttractionForm(day, list){
+  const card=document.createElement('div'); card.className='card';
+  const form=document.createElement('form'); form.className='grid';
+  form.innerHTML=`
+    <div><label>שם*</label><input class="input" name="name" required></div>
+    <div><label>תמונה (URL)</label><input class="input" name="imageUrl" placeholder="https://..."></div>
+    <div>
+      <label>תמונות (טלפון/גלריה)</label>
+      <input class="input" name="imageFiles" type="file" accept="image/*" multiple>
+      <div class="muted">אפשר לבחור כמה תמונות מהגלריה.</div>
+      <div class="row" style="margin-top:6px">
+        <input class="input" name="imageUrlOne" placeholder="הוסף תמונה מ-URL (אופציונלי)">
+        <button type="button" class="btn small" data-add-url>הוסף URL</button>
+      </div>
+      <div class="chips" data-gallery></div>
+    </div>
+    <div><label>מיקום</label><input class="input" name="location"></div>
+    <div><label>שעות</label><input class="input" name="time" placeholder="10:00–12:00"></div>
+    <div><label>מחיר</label><input class="input" name="price" placeholder="₪"></div>
+    <div><label>שעות פעילות</label><input class="input" name="openingHours"></div>
+    <div>
+      <label>ציוד (רשימה)</label>
+      <div class="row"><input class="input" name="gearOne" placeholder="הוסף פריט"><button type="button" class="btn small" data-add-gear>הוסף</button></div>
+      <div class="chips" data-gear-list></div>
+    </div>
+    <div>
+      <label>הערות (רשימה)</label>
+      <div class="row"><input class="input" name="noteOne" placeholder="הוסף הערה"><button type="button" class="btn small" data-add-note>הוסף</button></div>
+      <div class="chips" data-notes-list></div>
+    </div>
+    <div class="row" style="justify-content:flex-end">
+      <button class="btn ok" type="submit">שמור</button>
+      <button class="btn" type="button" data-cancel>בטל</button>
+    </div>`;
+  card.appendChild(form);
+  list.prepend(card);
+
+  // --- Multi-image gallery ---
+  const filesInput = form.querySelector('[name="imageFiles"]');
+  const urlInput = form.querySelector('[name="imageUrl"]');
+  const urlOne = form.querySelector('[name="imageUrlOne"]');
+  const addUrlBtn = form.querySelector('[data-add-url]');
+  const gallery = form.querySelector('[data-gallery]');
+  let imagesArr = [];
+
+  function renderGallery(){
+    gallery.innerHTML = '';
+    if(imagesArr.length === 0){
+      const em = document.createElement('span'); em.className='muted'; em.textContent='אין תמונות עדיין.'; gallery.appendChild(em);
+      return;
+    }
+    imagesArr.forEach((src, idx)=>{
+      const pill = document.createElement('span');
+      pill.className = 'chip';
+      pill.style.display = 'inline-flex';
+      pill.style.alignItems = 'center';
+      pill.style.gap = '6px';
+      pill.innerHTML = `<img src="${src}" style="width:40px;height:40px;object-fit:cover;border-radius:6px;border:1px solid var(--border)"> תמונה ${idx+1}`;
+      const x = document.createElement('button');
+      x.type='button'; x.textContent='×'; x.title='הסר';
+      x.onclick = ()=>{ imagesArr.splice(idx,1); renderGallery(); };
+      pill.appendChild(x);
+      gallery.appendChild(pill);
+    });
+  }
+  renderGallery();
+
+  if(filesInput){
+    filesInput.addEventListener('change', ()=>{
+      const files = Array.from(filesInput.files||[]);
+      if(!files.length) return;
+      files.forEach(f=>{
+        const r = new FileReader();
+        r.onload = ()=>{ imagesArr.push(String(r.result)); renderGallery(); };
+        r.readAsDataURL(f);
+      });
+      filesInput.value = '';
+    });
+  }
+
+  if(addUrlBtn){
+    addUrlBtn.addEventListener('click', ()=>{
+      const v = (urlOne && urlOne.value || '').trim();
+      if(!v) return;
+      imagesArr.push(v);
+      if(urlOne) urlOne.value='';
+      renderGallery();
+    });
+  }
+
+  const gearArr=[], notesArr=[];
+  const gearInput=form.querySelector('[name="gearOne"]');
+  const noteInput=form.querySelector('[name="noteOne"]');
+  const gearList=form.querySelector('[data-gear-list]');
+  const notesList=form.querySelector('[data-notes-list]');
+  const addG=form.querySelector('[data-add-gear]');
+  const addN=form.querySelector('[data-add-note]');
+  function renderPills(el, arr){ el.innerHTML=''; if(!arr.length){ const em=document.createElement('span'); em.className='muted'; em.textContent='אין פריטים.'; el.appendChild(em); return; } arr.forEach((txt,i)=>{ const s=document.createElement('span'); s.className='chip'; s.textContent=txt; s.onclick=()=>{arr.splice(i,1); renderPills(el,arr)}; el.appendChild(s); });}
+  const addTo=(arr,input,el)=>{ const v=(input.value||'').trim(); if(!v) return; arr.push(v); input.value=''; renderPills(el,arr); };
+  addG.onclick=()=>addTo(gearArr,gearInput,gearList);
+  addN.onclick=()=>addTo(notesArr,noteInput,notesList);
+  gearInput.addEventListener('keydown',e=>{ if(e.key==='Enter'){e.preventDefault(); addG.click();}});
+  noteInput.addEventListener('keydown',e=>{ if(e.key==='Enter'){e.preventDefault(); addN.click();}});
+  renderPills(gearList,gearArr); renderPills(notesList,notesArr);
+
+  if(form._wired) return; form._wired=true;
+  form.addEventListener('submit', (e)=>{
+    e.preventDefault();
+    const fd=new FormData(form);
+    const name=String(fd.get('name')||'').trim();
+    if(!name) return alert('שם חובה');
+    const it={
+      id: uid(),
+      name,
+      imageUrl: String(fd.get('imageUrl')||'').trim()||undefined,
+      imageList: imagesArr.slice(),
+      imageData: imagesArr[0] || undefined,
+      location: String(fd.get('location')||'').trim()||undefined,
+      time: String(fd.get('time')||'').trim()||undefined,
+      price: String(fd.get('price')||'').trim()||undefined,
+      openingHours: String(fd.get('openingHours')||'').trim()||undefined,
+      gearList: gearArr.slice(),
+      notesList: notesArr.slice(),
+    };
+    day.items = Array.isArray(day.items) ? day.items : [];
+    day.items.push(it);
+    saveTrips(trips);
+    renderPlan();
+    setTimeout(()=>{ const els=[...document.querySelectorAll('.attraction')]; if(els.length) els[els.length-1].scrollIntoView({behavior:'smooth', block:'center'}); }, 50);
+  });
+  form.querySelector('[data-cancel]').onclick=()=> card.remove();
+}
+
+// ---------- Events ----------
+newBtn.onclick = () => { show('screen-create'); };
+tripSelect.onchange = e => { currentId = e.target.value || null; const t=trips.find(x=>x.id===currentId); if(t && !Array.isArray(t.topics)){ t.topics=[{title:'חברות ומלונות',items:[]},{title:'ציוד',items:[]},{title:'תקציב משוער',items:[]},{title:'בלת״מים',items:[]}]; saveTrips(trips);} show(currentId ? 'screen-details' : 'screen-create'); renderAll(); };
+
+createBtn.onclick = () => {
+  const title=cTitle.value.trim(); if(!title) return alert('שם טיול חובה');
+  const t = { id: uid(), title, country:cCountry.value.trim(), startDate:cStart.value, endDate:cEnd.value, days: rangeDays(cStart.value, cEnd.value), topics: [
+    {title:'חברות ומלונות', items:[]},
+    {title:'ציוד', items:[]},
+    {title:'תקציב משוער', items:[]},
+    {title:'בלת״מים', items:[]}
+  ] };
+  trips.unshift(t); currentId = t.id; saveTrips(trips);
+  cTitle.value=cCountry.value=cStart.value=cEnd.value='';
+  refreshTripSelect(); renderAll(); show('screen-details');
+};
+
+saveDetails.onclick = () => {
+  const t = trips.find(x=>x.id===currentId); if(!t) return;
+  t.title = dTitle.value.trim() || 'טיול ללא שם';
+  t.country = dCountry.value.trim();
+  t.startDate = dStart.value; t.endDate = dEnd.value;
+  const newDays = rangeDays(t.startDate, t.endDate);
+  const map = new Map((t.days||[]).map(d=>[d.date, d.items]));
+  t.days = newDays.map(d=> ({date:d.date, items: map.get(d.date)||[]}));
+  saveTrips(trips); refreshTripSelect(); renderPlan();
+};
+
+deleteTrip.onclick = () => {
+  if(!currentId) return;
+  if(!confirm('למחוק את הטיול?')) return;
+  trips = trips.filter(t=>t.id!==currentId);
+  currentId = trips[0]?.id || null;
+  saveTrips(trips); refreshTripSelect(); renderAll();
+  show(currentId? 'screen-details':'screen-create');
+};
+
+exportJson.onclick = () => {
+  const t=trips.find(x=>x.id===currentId); if(!t) return alert('אין טיול נבחר');
+  const blob=new Blob([JSON.stringify(t,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=(t.title||'trip')+'.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+};
+importJson.onchange = async (e)=>{
+  const f=e.target.files?.[0]; if(!f) return;
+  try{ const text=await f.text(); const t=JSON.parse(text); if(!t||!t.title||!t.days) throw new Error('קובץ לא תקין'); t.id=uid(); trips.unshift(t); currentId=t.id; saveTrips(trips); renderAll(); show('screen-details'); alert('יובא בהצלחה'); }
+  catch(err){ alert('שגיאה בייבוא: '+err.message); }
+  finally{ e.target.value=''; }
+};
+
+tripWa.onclick = ()=>{
+  const t=trips.find(x=>x.id===currentId); if(!t) return alert('אין טיול נבחר');
+  const lines = [];
+  lines.push('🗺️ '+(t.title||'טיול') + (t.country? ' · '+t.country:''));
+  lines.push(''+(t.startDate||'')+'–'+(t.endDate||''));
+  if(Array.isArray(t.topics)){
+    t.topics.forEach(tp=>{ if(tp.items?.length) lines.push(tp.title+': '+tp.items.join(', ')); });
+  }
+  lines.push('');
+  (t.days||[]).forEach(d=>{
+    lines.push('— '+d.date);
+    if(!d.items?.length) lines.push('  אין אטרקציות');
+    d.items?.forEach((it,i)=>{
+      lines.push(`  ${i+1}. ${it.name}` + (it.time?` (${it.time})`:''));
+      if(it.location) lines.push('     מקום: '+it.location);
+      if(it.gearList?.length) lines.push('     ציוד: '+it.gearList.join(', '));
+      if(it.notesList?.length) it.notesList.forEach(n=>lines.push('     הערה: '+n));
+    });
+  });
+  window.open('https://wa.me/?text='+encodeURIComponent(lines.join('\n')),'_blank');
+};
+
+tripPdf.onclick = ()=>{
+  const t=trips.find(x=>x.id===currentId); if(!t) return alert('אין טיול נבחר');
+  const html = `<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8">
+<title>${t.title||'טיול'}</title>
+<style>
+  body{font-family:Arial,system-ui; padding:24px; color:#111}
+  .muted{color:#444}
+  .card{border:1px solid #ddd; border-radius:10px; padding:12px; margin:8px 0}
+  .row{display:flex; gap:8px; flex-wrap:wrap; align-items:flex-start}
+  .img{width:150px; height:100px; object-fit:cover; border-radius:8px; border:1px solid #ddd}
+  .page{page-break-before:always}
+  @media print {.no-print{display:none}}
+</style>
+<body>
+  <button class="no-print" onclick="window.print()">הדפס ל‑PDF</button>
+  <h1>${t.title||'טיול'} ${t.country? '· '+t.country:''}</h1>
+  <div class="muted">${t.startDate||''}–${t.endDate||''}</div>
+
+  ${Array.isArray(t.topics)? t.topics.map(tp=> `
+    <div class="card">
+      ${(tp.imageList&&tp.imageList.length? tp.imageList : (tp.imageData?[tp.imageData]:[])).map(src=>`<img src="${src}" style="max-width:160px; max-height:110px; border:1px solid #ddd; border-radius:8px; margin:0 6px 6px 0">`).join('')}
+      <div><strong>${tp.title}:</strong> ${tp.items?.length? tp.items.join(', ') : '<span class="muted">(ריק)</span>'}</div>
+    </div>
+  `).join(''): ''}
+
+  ${(t.days||[]).map(day=>`
+    <div class="page"></div>
+    <h2>${day.date}</h2>
+    ${!day.items?.length? '<div class="muted">אין אטרקציות</div>': ''}
+    ${(day.items||[]).map((it,i)=>`
+      <div class="card">
+        <div class="row">
+          ${ (it.imageList&&it.imageList.length? it.imageList : (it.imageData?[it.imageData]:(it.imageUrl?[it.imageUrl]:[])) ).map(src=>`<img class="img" src="${src}" style="margin-inline-start:6px">`).join('') }
+          <div>
+            <div><strong>${i+1}. ${it.name}</strong> ${it.time?`— ${it.time}`:''}</div>
+            ${it.location?`<div>מיקום: ${it.location}</div>`:''}
+            ${it.price?`<div>מחיר: ${it.price}</div>`:''}
+            ${it.openingHours?`<div>שעות פעילות: ${it.openingHours}</div>`:''}
+            ${it.gearList?.length?`<div>ציוד: ${it.gearList.join(', ')}</div>`:''}
+            ${it.notesList?.length?`<ul style="margin:6px 0 0; padding-inline-start:18px">${it.notesList.map(n=>`<li>${n}</li>`).join('')}</ul>`:''}
+          </div>
+        </div>
+      </div>
+    `).join('')}
+  `).join('')}
+</body>`
+const w = window.open('', '_blank'); w.document.write(html); w.document.close();
+};
+
+// Tabs
+tabs.forEach(btn=>{
+  btn.onclick = ()=> { const id = btn.dataset.tab; show(id); if(id==='screen-lists'){ renderLists(); } if(id==='screen-plan'){ renderPlan(); } if(id==='screen-details'){ renderDetails(); } };
+});
+
+// --- Global action router ---
+document.addEventListener('click', (e)=>{
+  const actBtn = e.target.closest('[data-action]');
+  if(!actBtn) return;
+  const action = actBtn.dataset.action;
+  e.preventDefault();
+  if(action==='go-create'){ show('screen-create'); return; }
+  const t = trips.find(x=>x.id===currentId);
+  if(action==='create-trip'){
+    const title=cTitle.value.trim(); if(!title) return alert('שם טיול חובה');
+    const nt = { id: uid(), title, country:cCountry.value.trim(), startDate:cStart.value, endDate:cEnd.value, days: rangeDays(cStart.value, cEnd.value),
+      topics:[{title:'חברות ומלונות',items:[]},{title:'ציוד',items:[]},{title:'תקציב משוער',items:[]},{title:'בלת״מים',items:[]}] };
+    trips.unshift(nt); currentId = nt.id; saveTrips(trips);
+    cTitle.value=cCountry.value=cStart.value=cEnd.value='';
+    refreshTripSelect(); renderAll(); show('screen-details'); return;
+  }
+  if(!t && action!=='create-trip'){ alert('אין טיול נבחר'); return; }
+
+  if(action==='save-details'){
+    t.title = dTitle.value.trim() || 'טיול ללא שם';
+    t.country = dCountry.value.trim();
+    t.startDate = dStart.value; t.endDate = dEnd.value;
+    const newDays = rangeDays(t.startDate, t.endDate);
+    const map = new Map((t.days||[]).map(d=>[d.date, d.items]));
+    t.days = newDays.map(d=> ({date:d.date, items: map.get(d.date)||[]}));
+    saveTrips(trips); refreshTripSelect(); renderPlan(); return;
+  }
+  if(action==='delete-trip'){
+    if(!confirm('למחוק את הטיול?')) return;
+    const idx = trips.findIndex(x=>x.id===currentId);
+    if(idx>=0) trips.splice(idx,1);
+    currentId = trips[0]?.id || null; saveTrips(trips); refreshTripSelect(); renderAll(); show(currentId? 'screen-details':'screen-create'); return;
+  }
+  if(action==='export-json'){
+    const blob=new Blob([JSON.stringify(t,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=(t.title||'trip')+'.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url); return;
+  }
+  if(action==='trip-wa'){ tripWa.click(); return; }
+  if(action==='trip-pdf'){ tripPdf.click(); return; }
+  if(action==='add-topic'){
+    const name = (newTopicTitle.value||'').trim();
+    if(!name) return;
+    if(!Array.isArray(t.topics)) t.topics=[];
+    t.topics.push({title:name, items:[]}); newTopicTitle.value=''; saveTrips(trips); renderLists(); return;
+  }
+});
+
+// --- Defensive delegation ---
+document.addEventListener('click', (e)=>{
+  const tab = e.target.closest('nav.tabs [data-tab]');
+  if(tab){
+    const id = tab.dataset.tab; show(id);
+    if(id==='screen-lists'){ renderLists(); }
+    if(id==='screen-plan'){ renderPlan(); }
+    if(id==='screen-details'){ renderDetails(); }
+    return;
+  }
+  const addItemBtn = e.target.closest('[data-add-item]');
+  if(addItemBtn){
+    const idx = +addItemBtn.dataset.index;
+    const input = document.querySelector(`[data-topic-input="${idx}"]`);
+    const t = trips.find(x=>x.id===currentId); if(!t || !t.topics[idx]) return;
+    const v = (input?.value||'').trim(); if(!v) return;
+    t.topics[idx].items.push(v); input.value=''; saveTrips(trips); renderLists();
+  }
+});
+
+// ----- Global fallbacks (inline onclick) -----
+window.goTab = function(id){
+  try{
+    show(id);
+    if(id==='screen-lists'){ renderLists(); }
+    if(id==='screen-plan'){ renderPlan(); }
+    if(id==='screen-details'){ renderDetails(); }
+  }catch(e){ console.error(e); }
+}
+window.act = function(name){
+  try{
+    const t = trips.find(x=>x.id===currentId);
+    if(name==='go-create'){ show('screen-create'); return; }
+    if(name==='create-trip'){
+      const title=cTitle.value.trim(); if(!title) return alert('שם טיול חובה');
+      const nt = { id: uid(), title, country:cCountry.value.trim(), startDate:cStart.value, endDate:cEnd.value, days: rangeDays(cStart.value, cEnd.value),
+        topics:[{title:'חברות ומלונות',items:[]},{title:'ציוד',items:[]},{title:'תקציב משוער',items:[]},{title:'בלת״מים',items:[]}] };
+      trips.unshift(nt); currentId = nt.id; saveTrips(trips);
+      cTitle.value=cCountry.value=cStart.value=cEnd.value='';
+      refreshTripSelect(); renderAll(); show('screen-details'); return;
+    }
+    if(!t && name!=='create-trip'){ alert('אין טיול נבחר'); return; }
+    if(name==='save-details'){ saveDetails.click(); return; }
+    if(name==='delete-trip'){ deleteTrip.click(); return; }
+    if(name==='export-json'){ exportJson.click(); return; }
+    if(name==='trip-wa'){ tripWa.click(); return; }
+    if(name==='trip-pdf'){ tripPdf.click(); return; }
+    if(name==='add-topic'){ addTopicBtn && addTopicBtn.dispatchEvent(new Event('click', {bubbles:true})); return; }
+  }catch(e){ console.error(e); }
+}
+
+// Startup
+function init(){ refreshTripSelect(); renderAll(); show(trips.length? 'screen-details':'screen-create'); renderLists(); }
+init();
+</script>
+</body>
+</html>
